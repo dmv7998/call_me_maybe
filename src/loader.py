@@ -4,6 +4,7 @@ from typing import Any
 from pydantic import TypeAdapter, ValidationError
 from src.models import FunctionDefinition, PromptItem
 
+
 class InputError(Exception):
     """Raised when an input file is missing, unreadable or malformed."""
 
