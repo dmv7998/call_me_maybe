@@ -16,6 +16,7 @@ llm-sdk = { path = "llm_sdk" }
 dev = [
     "flake8>=7.0",
     "mypy>=1.10",
+    "pytest>=9.2.0",
 ]
 
 [tool.uv]
@@ -23,3 +24,8 @@ package = false
 
 [tool.mypy]
 exclude = ["^llm_sdk/", "^\\.venv/"]
+
+[[tool.mypy.overrides]]
+module = ["llm_sdk", "llm_sdk.*"]
+follow_imports = "skip"
+ignore_missing_imports = true
