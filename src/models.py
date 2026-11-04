@@ -7,7 +7,7 @@ ParamValue = float | int | str | bool
 
 class ParameterSpec(BaseModel):
     """Type description of one function parameter (or return value)."""
-    
+
     type: ParamType
 
 
