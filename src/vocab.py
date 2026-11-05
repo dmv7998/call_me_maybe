@@ -7,17 +7,15 @@ a printable character, so a space is stored as ``Ġ`` and a newline as
 """
 
 from pydantic import BaseModel, NonNegativeInt, TypeAdapter, ValidationError
-
 from src.loader import InputError, describe_error, read_json
+from typing import Any
 
 
 def byte_to_char_table() -> dict[int, str]:
     """Build the GPT-2 byte -> character table used by byte-level BPE.
-
     Printable bytes keep their own character. The other bytes (space,
     newline, control bytes, ...) get characters from 256 upward, in
     order: byte 10 (newline) -> 'Ċ' (266), byte 32 (space) -> 'Ġ' (288).
-
     Returns:
         A dict with one printable character for each of the 256 bytes.
     """
@@ -56,12 +54,39 @@ def token_to_bytes(token: str) -> bytes | None:
 
 class Vocabulary(BaseModel):
     """Bytes of every token, indexed by token id.
-
     ``tokens[i]`` is None when id ``i`` has no entry in vocab.json
     (special tokens such as ``<|im_end|>`` live in another file).
     """
 
     tokens: list[bytes | None]
+    ids_by_bytes: dict[bytes, int] = {}
+
+    def model_post_init(self, context: Any, /) -> None:
+        """Build the reverse table (bytes -> id) after creation.
+        Args:
+            context: Unused, required by pydantic.
+        """
+        self.ids_by_bytes = {
+            data: token_id
+            for token_id, data in enumerate(self.tokens)
+            if data is not None
+        }
+
+    def prefix_tokens(self, data: bytes) -> list[int]:
+        """Find every token that is a beginning of ``data``.
+        Example: for b'greet"' this returns the ids of b"g", b"gr",
+        b"greet", ... (only the ones that exist in the vocabulary).
+        Args:
+            data: The text that still has to be written.
+        Returns:
+            The ids of all matching tokens.
+        """
+        found = []
+        for end in range(1, len(data) + 1):
+            token_id = self.ids_by_bytes.get(data[:end])
+            if token_id is not None:
+                found.append(token_id)
+        return found
 
     @property
     def size(self) -> int:
@@ -70,10 +95,8 @@ class Vocabulary(BaseModel):
 
     def get_bytes(self, token_id: int) -> bytes | None:
         """Return the bytes of a token, or None if the id is unknown.
-
         Args:
             token_id: The id to look up.
-
         Returns:
             The token's bytes, or None.
         """
@@ -83,10 +106,8 @@ class Vocabulary(BaseModel):
 
     def text(self, token_id: int) -> str | None:
         """Return a token as text.
-
         Args:
             token_id: The id to look up.
-
         Returns:
             The decoded text, or None if the id is unknown or the token
             holds only part of a multi-byte character (e.g. half of 'é').
@@ -102,13 +123,10 @@ class Vocabulary(BaseModel):
 
 def load_vocabulary(path: str) -> Vocabulary:
     """Read vocab.json and build the id -> bytes table.
-
     Args:
         path: Path of the vocab.json file.
-
     Returns:
         The vocabulary.
-
     Raises:
         InputError: If the file is missing, invalid or empty.
     """
@@ -132,7 +150,6 @@ def load_vocabulary(path: str) -> Vocabulary:
 
 def main() -> None:
     """Self-check on the real model: compare our decoding with the SDK's.
-
     Run with ``uv run python -m src.vocab``. Downloads the model the
     first time.
     """
