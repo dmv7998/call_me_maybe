@@ -1,10 +1,8 @@
 """Generate text token by token, allowing only valid tokens."""
 
 import json
-
 import numpy as np
 from pydantic import BaseModel
-
 from src.constraints import (AFTER_BACKSLASH, CLOSED, IN_STRING,
                              TokenTables, is_complete_number,
                              is_number_prefix)
@@ -23,17 +21,13 @@ class DecodingError(Exception):
 
 def pick_best(logits: list[float], allowed: list[int]) -> int:
     """Do one step of constrained decoding.
-
     Every token that is not allowed gets a score of -inf, so argmax
     can only return an allowed token.
-
     Args:
         logits: The model's score for every token id.
         allowed: The ids that keep the output valid.
-
     Returns:
         The allowed id with the highest score.
-
     Raises:
         DecodingError: If no allowed id exists.
     """
@@ -56,11 +50,9 @@ class Generator(BaseModel):
     def write_call(self, functions: list[FunctionDefinition],
                    request: str) -> FunctionCallResult:
         """Turn one request into a function call.
-
         Args:
             functions: The functions the model may call.
             request: The user's natural-language request.
-
         Returns:
             The chosen function and its arguments.
         """
@@ -76,13 +68,10 @@ class Generator(BaseModel):
         self, function: FunctionDefinition
     ) -> dict[str, ParamValue]:
         """Write the "parameters" object, one value per parameter.
-
         The keys are forced; the model only writes the values. Each value
         ends with "," if another parameter follows, else with "}".
-
         Args:
             function: The chosen function.
-
         Returns:
             The argument values, by parameter name.
         """
@@ -101,12 +90,10 @@ class Generator(BaseModel):
 
     def write_value(self, key_text: str, kind: str, end: str) -> ParamValue:
         """Write a key (forced), then let the model write its value.
-
         Args:
             key_text: The key part, e.g. '"a": '.
             kind: The parameter type ("number", "string", ...).
             end: The character that must follow the value.
-
         Returns:
             The value as a Python object.
         """
@@ -120,11 +107,9 @@ class Generator(BaseModel):
 
     def write_number(self, end: str, integer: bool) -> float | int:
         """Let the model write a number, followed by ``end``.
-
         Args:
             end: The character that must follow the number.
             integer: True if no decimal point is allowed.
-
         Returns:
             The number (int for integers, float otherwise).
         """
@@ -149,13 +134,10 @@ class Generator(BaseModel):
 
     def write_string(self, end: str) -> str:
         """Let the model write a JSON string, then write ``end``.
-
         The opening quote is already written. The model writes the
         content and the closing quote.
-
         Args:
             end: The character that must follow the string.
-
         Returns:
             The string, with escapes such as \\n already decoded.
         """
@@ -181,7 +163,6 @@ class Generator(BaseModel):
 
     def force(self, text: str) -> None:
         """Append text that the model does not choose (prompt, JSON syntax).
-
         Args:
             text: The text to append.
         """
@@ -189,13 +170,11 @@ class Generator(BaseModel):
 
     def choose(self, options: list[str], end: str) -> str:
         """Let the model write one of the options, followed by ``end``.
-
         Args:
             options: The allowed values, e.g. the function names.
             end: Text that closes the value, e.g. '"'. It stops one option
                 from being cut short when it is the start of another
                 (like "fn_add" and "fn_add_numbers").
-
         Returns:
             The option the model wrote (without ``end``).
         """
@@ -217,10 +196,8 @@ class Generator(BaseModel):
 
     def finish(self, rest: bytes) -> bool:
         """Write the rest ourselves when only one option is left.
-
         Args:
             rest: The bytes that are still missing.
-
         Returns:
             True if it worked, False if ``rest`` starts in the middle of
             a character (then the normal loop continues instead).
