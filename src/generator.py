@@ -1,8 +1,20 @@
 """Generate text token by token, allowing only valid tokens."""
+
+import json
+
 import numpy as np
 from pydantic import BaseModel
+
+from src.constraints import (AFTER_BACKSLASH, CLOSED, IN_STRING,
+                             TokenTables, is_complete_number,
+                             is_number_prefix)
 from src.llm import LanguageModel
+from src.models import FunctionCallResult, FunctionDefinition, ParamValue
+from src.prompt import build_prompt
 from src.vocab import Vocabulary
+
+MAX_NUMBER_LENGTH = 20   # characters
+MAX_STRING_TOKENS = 100  # tokens
 
 
 class DecodingError(Exception):
@@ -11,19 +23,23 @@ class DecodingError(Exception):
 
 def pick_best(logits: list[float], allowed: list[int]) -> int:
     """Do one step of constrained decoding.
+
     Every token that is not allowed gets a score of -inf, so argmax
     can only return an allowed token.
+
     Args:
         logits: The model's score for every token id.
         allowed: The ids that keep the output valid.
+
     Returns:
         The allowed id with the highest score.
+
     Raises:
         DecodingError: If no allowed id exists.
     """
     valid = [token_id for token_id in allowed if token_id < len(logits)]
     if not valid:
-        raise DecodingError("No valid token to choose from")
+        raise DecodingError("no valid token to choose from")
     scores = np.full(len(logits), -np.inf)
     scores[valid] = np.asarray(logits)[valid]
     return int(np.argmax(scores))
@@ -31,12 +47,141 @@ def pick_best(logits: list[float], allowed: list[int]) -> int:
 
 class Generator(BaseModel):
     """Builds the model's answer, one token at a time."""
+
     llm: LanguageModel
     vocab: Vocabulary
+    tables: TokenTables
     ids: list[int] = []
+
+    def write_call(self, functions: list[FunctionDefinition],
+                   request: str) -> FunctionCallResult:
+        """Turn one request into a function call.
+
+        Args:
+            functions: The functions the model may call.
+            request: The user's natural-language request.
+
+        Returns:
+            The chosen function and its arguments.
+        """
+        self.force(build_prompt(functions, request))
+        self.force('{"name": "')
+        name = self.choose([function.name for function in functions],
+                           end='"')
+        function = next(f for f in functions if f.name == name)
+        return FunctionCallResult(prompt=request, name=name,
+                                  parameters=self.write_arguments(function))
+
+    def write_arguments(
+        self, function: FunctionDefinition
+    ) -> dict[str, ParamValue]:
+        """Write the "parameters" object, one value per parameter.
+
+        The keys are forced; the model only writes the values. Each value
+        ends with "," if another parameter follows, else with "}".
+
+        Args:
+            function: The chosen function.
+
+        Returns:
+            The argument values, by parameter name.
+        """
+        self.force(', "parameters": {')
+        values: dict[str, ParamValue] = {}
+        keys = list(function.parameters)
+        for index, key in enumerate(keys):
+            before = "" if index == 0 else " "
+            end = "}" if index == len(keys) - 1 else ","
+            values[key] = self.write_value(
+                f"{before}{json.dumps(key)}: ",
+                function.parameters[key].type,
+                end,
+            )
+        return values
+
+    def write_value(self, key_text: str, kind: str, end: str) -> ParamValue:
+        """Write a key (forced), then let the model write its value.
+
+        Args:
+            key_text: The key part, e.g. '"a": '.
+            kind: The parameter type ("number", "string", ...).
+            end: The character that must follow the value.
+
+        Returns:
+            The value as a Python object.
+        """
+        if kind == "string":
+            self.force(key_text + '"')
+            return self.write_string(end)
+        self.force(key_text)
+        if kind == "boolean":
+            return self.choose(["true", "false"], end=end) == "true"
+        return self.write_number(end, integer=kind == "integer")
+
+    def write_number(self, end: str, integer: bool) -> float | int:
+        """Let the model write a number, followed by ``end``.
+
+        Args:
+            end: The character that must follow the number.
+            integer: True if no decimal point is allowed.
+
+        Returns:
+            The number (int for integers, float otherwise).
+        """
+        end_id = self.vocab.ids_by_bytes[end.encode("utf-8")]
+        written = ""
+        while len(written) < MAX_NUMBER_LENGTH:
+            allowed = [token_id for token_id, text in self.tables.number_tokens
+                       if is_number_prefix(written + text, integer)]
+            if is_complete_number(written, integer):
+                allowed.append(end_id)
+            best = pick_best(self.llm.next_logits(self.ids), allowed)
+            self.ids.append(best)
+            if best == end_id:
+                return int(written) if integer else float(written)
+            written += self.vocab.text(best) or ""
+        # Too long: finish the number ourselves.
+        if not is_complete_number(written, integer):
+            written += "0"
+            self.force("0")
+        self.force(end)
+        return int(written) if integer else float(written)
+
+    def write_string(self, end: str) -> str:
+        """Let the model write a JSON string, then write ``end``.
+
+        The opening quote is already written. The model writes the
+        content and the closing quote.
+
+        Args:
+            end: The character that must follow the string.
+
+        Returns:
+            The string, with escapes such as \\n already decoded.
+        """
+        state = IN_STRING
+        written = b'"'
+        steps = 0
+        while state != CLOSED:
+            if steps == MAX_STRING_TOKENS:
+                # Too long: close the string ourselves.
+                closing = '\\"' if state == AFTER_BACKSLASH else '"'
+                self.force(closing)
+                written += closing.encode("utf-8")
+                break
+            moves = self.tables.string_moves[state]
+            best = pick_best(self.llm.next_logits(self.ids), list(moves))
+            self.ids.append(best)
+            state = moves[best]
+            written += self.vocab.get_bytes(best) or b""
+            steps += 1
+        self.force(end)
+        value: str = json.loads(written.decode("utf-8", errors="ignore"))
+        return value
 
     def force(self, text: str) -> None:
         """Append text that the model does not choose (prompt, JSON syntax).
+
         Args:
             text: The text to append.
         """
@@ -44,11 +189,13 @@ class Generator(BaseModel):
 
     def choose(self, options: list[str], end: str) -> str:
         """Let the model write one of the options, followed by ``end``.
+
         Args:
             options: The allowed values, e.g. the function names.
             end: Text that closes the value, e.g. '"'. It stops one option
                 from being cut short when it is the start of another
                 (like "fn_add" and "fn_add_numbers").
+
         Returns:
             The option the model wrote (without ``end``).
         """
@@ -70,8 +217,10 @@ class Generator(BaseModel):
 
     def finish(self, rest: bytes) -> bool:
         """Write the rest ourselves when only one option is left.
+
         Args:
             rest: The bytes that are still missing.
+
         Returns:
             True if it worked, False if ``rest`` starts in the middle of
             a character (then the normal loop continues instead).
