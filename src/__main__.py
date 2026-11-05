@@ -1,10 +1,11 @@
 """Entry point: ``uv run python -m src [options]``."""
 import argparse
 import sys
+import time
+from src.constraints import build_tables
 from src.generator import Generator
 from src.llm import ModelError, load_model
 from src.loader import InputError, load_functions, load_prompts
-from src.prompt import build_prompt
 from src.vocab import load_vocabulary
 
 
@@ -49,13 +50,13 @@ def main() -> int:
         print(f"Error: {err}", file=sys.stderr)
         return 1
 
-    names = [function.name for function in functions]
+    tables = build_tables(vocab)
     for item in prompts:
-        generator = Generator(llm=llm, vocab=vocab)
-        generator.force(build_prompt(functions, item.prompt))
-        generator.force('{"name": "')
-        name = generator.choose(names, end='"')
-        print(f"{item.prompt!r} -> {name}")
+        start = time.perf_counter()
+        generator = Generator(llm=llm, vocab=vocab, tables=tables)
+        result = generator.write_call(functions, item.prompt)
+        seconds = time.perf_counter() - start
+        print(f"{result.model_dump_json()}  ({seconds:.1f}s)")
     return 0
 
 

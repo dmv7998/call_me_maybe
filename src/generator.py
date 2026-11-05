@@ -39,6 +39,17 @@ def pick_best(logits: list[float], allowed: list[int]) -> int:
     return int(np.argmax(scores))
 
 
+def parse_string(data: bytes) -> str:
+    """Turn a written JSON string (with its quotes) into its value.
+    Args:
+        data: e.g. b'"a\\\\nb"'.
+    Returns:
+        The value, e.g. "a\\nb" with a real newline.
+    """
+    value: str = json.loads(data.decode("utf-8", errors="ignore"))
+    return value
+
+
 class Generator(BaseModel):
     """Builds the model's answer, one token at a time."""
 
@@ -135,12 +146,14 @@ class Generator(BaseModel):
     def write_string(self, end: str) -> str:
         """Let the model write a JSON string, then write ``end``.
         The opening quote is already written. The model writes the
-        content and the closing quote.
+        content and the closing quote. It may also close with the single
+        token '",' or '"}' (quote + end), which models prefer in JSON.
         Args:
             end: The character that must follow the string.
         Returns:
             The string, with escapes such as \\n already decoded.
         """
+        closer = self.vocab.ids_by_bytes.get(('"' + end).encode("utf-8"))
         state = IN_STRING
         written = b'"'
         steps = 0
@@ -152,14 +165,18 @@ class Generator(BaseModel):
                 written += closing.encode("utf-8")
                 break
             moves = self.tables.string_moves[state]
-            best = pick_best(self.llm.next_logits(self.ids), list(moves))
+            allowed = list(moves)
+            if state == IN_STRING and closer is not None:
+                allowed.append(closer)
+            best = pick_best(self.llm.next_logits(self.ids), allowed)
             self.ids.append(best)
+            if best == closer:
+                return parse_string(written + b'"')
             state = moves[best]
             written += self.vocab.get_bytes(best) or b""
             steps += 1
         self.force(end)
-        value: str = json.loads(written.decode("utf-8", errors="ignore"))
-        return value
+        return parse_string(written)
 
     def force(self, text: str) -> None:
         """Append text that the model does not choose (prompt, JSON syntax).
