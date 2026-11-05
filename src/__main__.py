@@ -1,7 +1,11 @@
 """Entry point: ``uv run python -m src [options]``."""
 import argparse
 import sys
+from src.generator import Generator
+from src.llm import ModelError, load_model
 from src.loader import InputError, load_functions, load_prompts
+from src.prompt import build_prompt
+from src.vocab import load_vocabulary
 
 
 def parse_args() -> argparse.Namespace:
@@ -39,17 +43,19 @@ def main() -> int:
     try:
         functions = load_functions(args.functions_definition)
         prompts = load_prompts(args.input)
-    except InputError as err:
+        llm = load_model()
+        vocab = load_vocabulary(llm.vocab_path())
+    except (InputError, ModelError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 1
 
-    print(f"Loaded {len(functions)} functions and {len(prompts)} prompts")
-    for function in functions:
-        params = ", ".join(
-            f"{name}: {spec.type}"
-            for name, spec in function.parameters.items()
-        )
-        print(f" {function.name}({params})")
+    names = [function.name for function in functions]
+    for item in prompts:
+        generator = Generator(llm=llm, vocab=vocab)
+        generator.force(build_prompt(functions, item.prompt))
+        generator.force('{"name": "')
+        name = generator.choose(names, end='"')
+        print(f"{item.prompt!r} -> {name}")
     return 0
 
 
