@@ -3,9 +3,10 @@ import argparse
 import sys
 import time
 from src.constraints import build_tables
-from src.generator import Generator
+from src.generator import DecodingError, Generator
 from src.llm import ModelError, load_model
 from src.loader import InputError, load_functions, load_prompts
+from src.output import OutputError, check_output, write_results
 from src.vocab import load_vocabulary
 
 
@@ -44,21 +45,40 @@ def main() -> int:
     try:
         functions = load_functions(args.functions_definition)
         prompts = load_prompts(args.input)
+        check_output(args.output)
         llm = load_model()
         vocab = load_vocabulary(llm.vocab_path())
-    except (InputError, ModelError) as err:
+    except (InputError,OutputError, ModelError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 1
 
     tables = build_tables(vocab)
-    for item in prompts:
+    results = []
+    for number, item in enumerate(prompts,start=1):
         start = time.perf_counter()
         generator = Generator(llm=llm, vocab=vocab, tables=tables)
-        result = generator.write_call(functions, item.prompt)
+        try:
+            result = generator.write_call(functions, item.prompt)
+        except DecodingError as err:
+            print(f"[{number}/{len(prompts)}] skipped: {err}",
+                  file=sys.stderr)
+            continue
+        results.append(result)
         seconds = time.perf_counter() - start
-        print(f"{result.model_dump_json()}  ({seconds:.1f}s)")
+        print(f"[{number}/{len(prompts)}] {result.name}  ({seconds:.1f}s)")
+
+    try:
+        write_results(args.output, results)
+    except OutputError as err:
+        print(f"Error: {err}", file=sys.stderr)
+        return 1
+    print(f"Wrote {len(results)} results to {args.output}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("\nInterrupted.", file=sys.stderr)
+        sys.exit(130)
