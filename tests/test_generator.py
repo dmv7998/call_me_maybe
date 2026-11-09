@@ -101,6 +101,7 @@ def test_number_with_leading_space() -> None:
                                {tid(b"}"): 5.0})
     assert generator.write_number("}", integer=False) == -2.0
 
+
 def test_number_cannot_end_too_early() -> None:
     # The model wants "," first and after "1.", but a number is needed.
     generator = make_generator({tid(b","): 9.0, tid(b"1"): 1.0},
@@ -200,6 +201,7 @@ def test_string_too_long_is_closed() -> None:
     generator = make_generator(OPEN, {tid(b"hi"): 5.0})
     generator.string_limit = 5
     assert generator.write_string(",") == "hi" * 4
+
 
 def test_write_arguments() -> None:
     function = FunctionDefinition(
