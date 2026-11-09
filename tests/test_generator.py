@@ -11,7 +11,7 @@ from src.vocab import Vocabulary
 TOKENS = [b"fn_", b"fn", b"f", b"n", b"_", b"add", b"greet", b'"',
           b"hello", b"a", b"d", b"g", b"r", b"e", b"t",
           b"1", b"2", b".", b"-", b",", b"}", b"\\", b"hi", b'hi"',
-          b'"x', b"\n",b'",', b'"}', b"true", b"false",
+          b'"x', b"\n", b'",', b'"}', b"true", b"false",
           b"tr", b"ue", b"fa", b"lse"]
 EXTRA_IDS = 5  # like the real model: more logits than vocab entries
 
