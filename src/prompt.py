@@ -38,6 +38,14 @@ def build_prompt(functions: list[FunctionDefinition], request: str) -> str:
         "You turn a user request into exactly one function call.\n"
         "Pick the function that best matches the request and take "
         "the argument values from the request.\n"
+        "Rules:\n"
+        "- Copy text from the request exactly: same letters, same "
+        "upper/lower case, no extra spaces.\n"
+        "- If the request describes a value instead of writing it, "
+        'write the value itself (for example "a dash" -> "-").\n'
+        "- A regex parameter is the pattern to search for, written as a "
+        "regular expression (for example [A-Z]+ for capital letters, "
+        "\\s+ for spaces).\n"
         "Available functions:\n"
         f"{function_lines}\n"
         'Answer only with JSON: {"name": ..., "parameters": {...}}'
