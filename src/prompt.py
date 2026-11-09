@@ -5,10 +5,8 @@ from src.models import FunctionDefinition
 
 def describe_function(function: FunctionDefinition) -> str:
     """Describe one function on a single line.
-
     Args:
         function: The function to describe.
-
     Returns:
         A line like "- fn_add_numbers(a: number, b: number): Add ...".
     """
@@ -24,11 +22,9 @@ def build_prompt(functions: list[FunctionDefinition], request: str) -> str:
     The text ends right where the assistant's answer starts, so the
     next tokens the model writes are the JSON function call. The empty
     ``<think>`` block tells Qwen3 to skip its "thinking" phase.
-
     Args:
         functions: The functions the model may call.
         request: The user's natural-language request.
-
     Returns:
         The prompt text, ready to be encoded.
     """

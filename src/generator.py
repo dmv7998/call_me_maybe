@@ -3,7 +3,7 @@
 import json
 import numpy as np
 from pydantic import BaseModel
-from src.constraints import (AFTER_BACKSLASH, CLOSED, IN_STRING,
+from src.constraints import (AFTER_BACKSLASH, CLOSED, IN_STRING, OPENING,
                              TokenTables, is_complete_number,
                              is_number_prefix)
 from src.llm import LanguageModel
@@ -11,8 +11,8 @@ from src.models import FunctionCallResult, FunctionDefinition, ParamValue
 from src.prompt import build_prompt
 from src.vocab import Vocabulary
 
-MAX_NUMBER_LENGTH = 20   # characters
-MAX_STRING_TOKENS = 100  # tokens
+MAX_NUMBER_LENGTH = 20  # characters
+EXTRA_STRING_TOKENS = 10  # a string may be this much longer than the request
 
 
 class DecodingError(Exception):
@@ -57,6 +57,7 @@ class Generator(BaseModel):
     vocab: Vocabulary
     tables: TokenTables
     ids: list[int] = []
+    string_limit: int = 100  # max tokens per string value
 
     def write_call(self, functions: list[FunctionDefinition],
                    request: str) -> FunctionCallResult:
@@ -67,6 +68,7 @@ class Generator(BaseModel):
         Returns:
             The chosen function and its arguments.
         """
+        self.string_limit = len(self.llm.encode(request)) + EXTRA_STRING_TOKENS
         self.force(build_prompt(functions, request))
         self.force('{"name": "')
         name = self.choose([function.name for function in functions],
@@ -93,7 +95,7 @@ class Generator(BaseModel):
             before = "" if index == 0 else " "
             end = "}" if index == len(keys) - 1 else ","
             values[key] = self.write_value(
-                f"{before}{json.dumps(key)}: ",
+                f"{before}{json.dumps(key)}:",
                 function.parameters[key].type,
                 end,
             )
@@ -102,18 +104,19 @@ class Generator(BaseModel):
     def write_value(self, key_text: str, kind: str, end: str) -> ParamValue:
         """Write a key (forced), then let the model write its value.
         Args:
-            key_text: The key part, e.g. '"a": '.
+            key_text: The key part, e.g. '"a":'.
             kind: The parameter type ("number", "string", ...).
             end: The character that must follow the value.
         Returns:
             The value as a Python object.
         """
         if kind == "string":
-            self.force(key_text + '"')
+            self.force(key_text)
             return self.write_string(end)
-        self.force(key_text)
         if kind == "boolean":
+            self.force(key_text + " ")
             return self.choose(["true", "false"], end=end) == "true"
+        self.force(key_text)
         return self.write_number(end, integer=kind == "integer")
 
     def write_number(self, end: str, integer: bool) -> float | int:
@@ -145,20 +148,23 @@ class Generator(BaseModel):
 
     def write_string(self, end: str) -> str:
         """Let the model write a JSON string, then write ``end``.
-        The opening quote is already written. The model writes the
-        content and the closing quote. It may also close with the single
-        token '",' or '"}' (quote + end), which models prefer in JSON.
+        The model writes everything: the opening quote (with or without a
+        space before it), the content and the closing quote. It may also
+        close with the single token '",' or '"}' (quote + end).
+        If the model writes a backslash and then a letter that JSON does
+        not allow (like \\d in a regex), the missing second backslash is
+        added, so \\d becomes \\\\d: valid JSON for the regex \\d.
         Args:
             end: The character that must follow the string.
         Returns:
-            The string, with escapes such as \\n already decoded.
+            The string, with JSON escapes already decoded.
         """
-        closer = self.vocab.ids_by_bytes.get(('"' + end).encode("utf-8"))
-        state = IN_STRING
-        written = b'"'
+        closers = set(self.tables.closers.get(end, []))
+        state = OPENING
+        written = b""
         steps = 0
         while state != CLOSED:
-            if steps == MAX_STRING_TOKENS:
+            if steps == self.string_limit:
                 # Too long: close the string ourselves.
                 closing = '\\"' if state == AFTER_BACKSLASH else '"'
                 self.force(closing)
@@ -166,14 +172,25 @@ class Generator(BaseModel):
                 break
             moves = self.tables.string_moves[state]
             allowed = list(moves)
-            if state == IN_STRING and closer is not None:
-                allowed.append(closer)
+            if state == IN_STRING:
+                allowed += closers
+            if state == AFTER_BACKSLASH:
+                allowed += list(self.tables.escape_repairs)
             best = pick_best(self.llm.next_logits(self.ids), allowed)
+            data = self.vocab.get_bytes(best) or b""
+            if state == IN_STRING and best in closers:
+                self.ids.append(best)
+                return parse_string(written + data[:-1])  # without end
+            if state == OPENING:
+                data = data.removeprefix(b" ")  # keep only '"...'
+            if best in moves:
+                state = moves[best]
+            else:  # an escape repair
+                self.force("\\")
+                written += b"\\"
+                state = self.tables.escape_repairs[best]
             self.ids.append(best)
-            if best == closer:
-                return parse_string(written + b'"')
-            state = moves[best]
-            written += self.vocab.get_bytes(best) or b""
+            written += data
             steps += 1
         self.force(end)
         return parse_string(written)
