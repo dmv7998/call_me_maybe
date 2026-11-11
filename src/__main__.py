@@ -48,13 +48,13 @@ def main() -> int:
         check_output(args.output)
         llm = load_model()
         vocab = load_vocabulary(llm.vocab_path())
-    except (InputError,OutputError, ModelError) as err:
+    except (InputError, OutputError, ModelError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 1
 
     tables = build_tables(vocab)
     results = []
-    for number, item in enumerate(prompts,start=1):
+    for number, item in enumerate(prompts, start=1):
         start = time.perf_counter()
         generator = Generator(llm=llm, vocab=vocab, tables=tables)
         try:
