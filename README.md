@@ -220,6 +220,10 @@ OPENING ──" or  "──► IN_STRING ──\──► AFTER_BACKSLASH
   so the model answers right away without "thinking". It lists the
   functions and three short rules (copy text exactly, write described
   values as the value itself, regex = pattern).
+- **Empty prompts are skipped.** A prompt that is empty or only spaces
+  has nothing to extract, so the model could only invent a call (it
+  answered `fn_reverse_string("Hello, world!")` in a test). Such prompts
+  are skipped with a warning.
 
 ## Performance analysis
 
@@ -243,6 +247,9 @@ Loading the model adds a few seconds. Both sets run far below the
   the whole sequence again at every step (no cache), so each generated
   token costs a full pass over the prompt. Long string values, like
   regexes, are the slowest part.
+- **Limitation:** the output format has no "no function" answer, so a
+  request that matches none of the functions still gets the closest
+  function, with values the model has to guess.
 
 ## Challenges faced
 
@@ -280,7 +287,8 @@ decoding is deterministic, any difference came from the change itself.
     fitting the 11 known prompts.
 - **Error cases** were run by hand: missing file, folder instead of file,
   trailing comma, wrong top-level type, unknown parameter type, empty
-  list, duplicate names, binary file, output path that cannot be written.
+  list, duplicate names, binary file, output path that cannot be written,
+  empty prompt.
 - **Static checks**: `flake8` and `mypy` (normal and `--strict`) pass on
   all code in `src/` and `tests/`.
 

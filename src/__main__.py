@@ -55,6 +55,10 @@ def main() -> int:
     tables = build_tables(vocab)
     results = []
     for number, item in enumerate(prompts, start=1):
+        if not item.prompt.strip():
+            print(f"[{number}/{len(prompts)}] skipped: empty prompt", 
+                  file=sys.stderr)
+            continue
         start = time.perf_counter()
         generator = Generator(llm=llm, vocab=vocab, tables=tables)
         try:
