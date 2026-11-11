@@ -56,7 +56,7 @@ def main() -> int:
     results = []
     for number, item in enumerate(prompts, start=1):
         if not item.prompt.strip():
-            print(f"[{number}/{len(prompts)}] skipped: empty prompt", 
+            print(f"[{number}/{len(prompts)}] skipped: empty prompt",
                   file=sys.stderr)
             continue
         start = time.perf_counter()
