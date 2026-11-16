@@ -38,10 +38,8 @@ CHAR_TO_BYTE = {char: byte for byte, char in byte_to_char_table().items()}
 
 def token_to_bytes(token: str) -> bytes | None:
     """Convert a token string from vocab.json to the bytes it stands for.
-
     Args:
         token: A token as written in vocab.json, e.g. "Ġsum".
-
     Returns:
         The real bytes, e.g. b" sum", or None if the token contains a
         character that is not in the byte table.
@@ -57,7 +55,6 @@ class Vocabulary(BaseModel):
     ``tokens[i]`` is None when id ``i`` has no entry in vocab.json
     (special tokens such as ``<|im_end|>`` live in another file).
     """
-
     tokens: list[bytes | None]
     ids_by_bytes: dict[bytes, int] = {}
 
@@ -87,11 +84,6 @@ class Vocabulary(BaseModel):
             if token_id is not None:
                 found.append(token_id)
         return found
-
-    @property
-    def size(self) -> int:
-        """Number of token ids covered (highest id + 1)."""
-        return len(self.tokens)
 
     def get_bytes(self, token_id: int) -> bytes | None:
         """Return the bytes of a token, or None if the id is unknown.
@@ -157,9 +149,10 @@ def main() -> None:
 
     model = Small_LLM_Model()
     vocab = load_vocabulary(str(model.get_path_to_vocab_file()))
-    known = [i for i in range(vocab.size) if vocab.tokens[i] is not None]
+    size = len(vocab.tokens)
+    known = [i for i in range(size) if vocab.tokens[i] is not None]
     partial = [i for i in known if vocab.text(i) is None]
-    print(f"ids: {vocab.size}, known: {len(known)}, partial: {len(partial)}")
+    print(f"ids: {size}, known: {len(known)}, partial: {len(partial)}")
 
     prompt = "What is the sum of 2 and 3?"
     ids: list[int] = model.encode(prompt).tolist()[0]
@@ -177,7 +170,7 @@ def main() -> None:
     print(f"\nchecked {len(known) - len(partial)} tokens, "
           f"{mismatches} mismatches")
     logits = model.get_logits_from_input_ids(ids)
-    print(f"logits per step: {len(logits)} (vocab ids: {vocab.size})")
+    print(f"logits per step: {len(logits)} (vocab ids: {size})")
 
 
 if __name__ == "__main__":

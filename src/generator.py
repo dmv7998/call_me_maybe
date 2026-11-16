@@ -129,22 +129,19 @@ class Generator(BaseModel):
         """
         end_id = self.vocab.ids_by_bytes[end.encode("utf-8")]
         written = ""
-        while len(written) < MAX_NUMBER_LENGTH:
-            allowed = [token_id for token_id, text in self.tables.number_tokens
-                       if is_number_prefix(written + text, integer)]
-            if is_complete_number(written, integer):
-                allowed.append(end_id)
+        while True:
+            complete = is_complete_number(written, integer)
+            allowed = [end_id] if complete else []
+            if not complete or len(written) < MAX_NUMBER_LENGTH:
+                allowed += [
+                    token_id for token_id, text in self.tables.number_tokens
+                    if is_number_prefix(written + text, integer)
+                ]
             best = pick_best(self.llm.next_logits(self.ids), allowed)
             self.ids.append(best)
             if best == end_id:
                 return int(written) if integer else float(written)
             written += self.vocab.text(best) or ""
-        # Too long: finish the number ourselves.
-        if not is_complete_number(written, integer):
-            written += "0"
-            self.force("0")
-        self.force(end)
-        return int(written) if integer else float(written)
 
     def write_string(self, end: str) -> str:
         """Let the model write a JSON string, then write ``end``.
@@ -159,7 +156,7 @@ class Generator(BaseModel):
         Returns:
             The string, with JSON escapes already decoded.
         """
-        closers = set(self.tables.closers.get(end, []))
+        closers = set(self.tables.closers[end])
         state = OPENING
         written = b""
         steps = 0
