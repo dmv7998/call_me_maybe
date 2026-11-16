@@ -60,7 +60,6 @@ make run              # = uv run python -m src
 | Rule | What it does |
 |---|---|
 | `make debug` | run the program under `pdb` |
-| `make test` | run the unit tests (`pytest`) |
 | `make lint` | `flake8` + `mypy` with the required flags |
 | `make lint-strict` | `flake8` + `mypy --strict` |
 | `make clean` | remove caches (`__pycache__`, `.mypy_cache`, ...) |
@@ -271,14 +270,12 @@ decoding is deterministic, any difference came from the change itself.
 
 ## Testing strategy
 
-- **Unit tests** (`tests/`, 49 tests, `make test`) run in a few seconds
-  without the real model. A `FakeModel` follows a "script" of scores,
-  so each test controls exactly which token the model prefers. Examples:
-  - the model strongly prefers a forbidden token, but still produces a
-    valid name (`test_model_cannot_escape`)
-  - a number cannot end before it is complete
-  - escape repair, closers, the opening quote, length limits
-  - broken input files, a missing file, an output path that is a folder
+- **Unit tests during development** (not part of this repository, since
+  test programs are not submitted): the decoding rules were checked with
+  a fake model that follows a "script" of scores, so each test controlled
+  exactly which token the model preferred. For example, the model
+  strongly preferring a forbidden token and still producing a valid name,
+  or a number not being allowed to end before it is complete.
 - **Real-model checks**:
   - `uv run python -m src.vocab` compares our token decoding with the
     SDK on the whole vocabulary.
@@ -290,7 +287,7 @@ decoding is deterministic, any difference came from the change itself.
   list, duplicate names, binary file, output path that cannot be written,
   empty prompt.
 - **Static checks**: `flake8` and `mypy` (normal and `--strict`) pass on
-  all code in `src/` and `tests/`.
+  all code in `src/`.
 
 ## Resources
 
