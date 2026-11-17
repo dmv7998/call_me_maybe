@@ -4,6 +4,6 @@
   {"prompt": "Reverse 'racecar'"},
   {"prompt": "What is the square root of 2.25?"},
   {"prompt": "Replace all digits in 'abc123def45' with #"},
-  {"prompt": "Replace every space in 'a b c' with an underscore"},
+  {"prompt": "Add 123456789012345678901234567890 and 1"},
   {"prompt": "What is the weather in Berlin?"}
 ]

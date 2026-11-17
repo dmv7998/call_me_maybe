@@ -18,7 +18,6 @@ def describe_function(function: FunctionDefinition) -> str:
 
 def build_prompt(functions: list[FunctionDefinition], request: str) -> str:
     """Build the full prompt in Qwen's chat format.
-
     The text ends right where the assistant's answer starts, so the
     next tokens the model writes are the JSON function call. The empty
     ``<think>`` block tells Qwen3 to skip its "thinking" phase.
@@ -28,6 +27,7 @@ def build_prompt(functions: list[FunctionDefinition], request: str) -> str:
     Returns:
         The prompt text, ready to be encoded.
     """
+
     function_lines = "\n".join(describe_function(f) for f in functions)
     return (
         "<|im_start|>system\n"

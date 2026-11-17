@@ -11,7 +11,6 @@ from src.models import FunctionCallResult, FunctionDefinition, ParamValue
 from src.prompt import build_prompt
 from src.vocab import Vocabulary
 
-MAX_NUMBER_LENGTH = 20  # characters
 EXTRA_STRING_TOKENS = 10  # a string may be this much longer than the request
 
 
@@ -58,6 +57,7 @@ class Generator(BaseModel):
     tables: TokenTables
     ids: list[int] = []
     string_limit: int = 100  # max tokens per string value
+    number_limit: int = 20
 
     def write_call(self, functions: list[FunctionDefinition],
                    request: str) -> FunctionCallResult:
@@ -69,6 +69,7 @@ class Generator(BaseModel):
             The chosen function and its arguments.
         """
         self.string_limit = len(self.llm.encode(request)) + EXTRA_STRING_TOKENS
+        self.number_limit = len(request)
         self.force(build_prompt(functions, request))
         self.force('{"name": "')
         name = self.choose([function.name for function in functions],
@@ -132,7 +133,7 @@ class Generator(BaseModel):
         while True:
             complete = is_complete_number(written, integer)
             allowed = [end_id] if complete else []
-            if not complete or len(written) < MAX_NUMBER_LENGTH:
+            if not complete or len(written) < self.number_limit:
                 allowed += [
                     token_id for token_id, text in self.tables.number_tokens
                     if is_number_prefix(written + text, integer)
