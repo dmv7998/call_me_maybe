@@ -20,4 +20,7 @@ lint-strict:
 	uv run flake8 .
 	uv run mypy . --strict
 
-.PHONY: install run debug clean lint lint-strict
+test:
+	uv run pytest -q
+
+.PHONY: install run debug clean lint lint-strict test

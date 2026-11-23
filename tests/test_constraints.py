@@ -25,6 +25,18 @@ def test_complete_number() -> None:
     assert not is_complete_number("3.5", integer=True)
 
 
+def test_walk_string() -> None:
+    assert walk_string(IN_STRING, b"hello") == IN_STRING
+    assert walk_string(IN_STRING, b"hi\\") == AFTER_BACKSLASH
+    assert walk_string(AFTER_BACKSLASH, b"nice") == IN_STRING
+    assert walk_string(IN_STRING, b'hi"') == CLOSED
+    assert walk_string(IN_STRING, b'\\"') == IN_STRING   # escaped quote
+    assert walk_string(IN_STRING, b'",') is None        # quote not last
+    assert walk_string(IN_STRING, b"a\nb") is None      # raw newline
+    assert walk_string(AFTER_BACKSLASH, b"d") is None   # \d not valid
+    assert walk_string(IN_STRING, "é".encode("utf-8")) == IN_STRING
+
+
 def test_walk_string_opening() -> None:
     assert walk_string(OPENING, b' "') == IN_STRING
     assert walk_string(OPENING, b'"hi') == IN_STRING

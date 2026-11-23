@@ -203,6 +203,11 @@ def test_string_too_long_is_closed() -> None:
     assert generator.write_string(",") == "hi" * 4
 
 
+def test_boolean() -> None:
+    generator = make_generator({tid(b"fa"): 5.0, tid(b"lse"): 5.0})
+    assert generator.write_value('"ok":', "boolean", "}") is False
+
+
 def test_write_arguments() -> None:
     function = FunctionDefinition(
         name="fn_greet", parameters={"name": ParameterSpec(type="string")}

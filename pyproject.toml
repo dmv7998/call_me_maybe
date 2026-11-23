@@ -16,6 +16,7 @@ llm-sdk = { path = "llm_sdk" }
 dev = [
     "flake8>=7.0",
     "mypy>=1.10",
+    "pytest>=9.2.0",
 ]
 
 [tool.uv]
