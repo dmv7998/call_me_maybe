@@ -37,12 +37,17 @@ tokens, so every output is valid **by construction**, whatever the model
 make install          # = uv sync
 ```
 
-At 42, the home folder is too small for PyTorch and the model. Put them
-on the local disk before installing:
+At 42, the home folder is too small for PyTorch and the model.The
+Makefile rules (`make install`, `make run`, ...) automatically use
+`/goinfre` when it exists. For direct `uv` commands, set:
 ```bash
+# rm -rf ~/call_me_maybe/.venv               
+# uv cache clean                                                  
+# df -h ~
 export UV_CACHE_DIR=/goinfre/$USER/uv-cache
 export UV_PROJECT_ENVIRONMENT=/goinfre/$USER/venvs/call_me_maybe
 export HF_HOME=/goinfre/$USER/huggingface
+# source ~/.zshrc 
 ```
 
 ### Running
@@ -100,7 +105,7 @@ Wrote 11 results to data/output/function_calling_results.json
 
 Custom files:
 ```bash
-uv run python -m src --input data/input/extra_tests.json --output /tmp/out.json
+uv run python -m src --input data/input/extra_tests.json --output data/output/out.json
 ```
 
 Errors are reported in one line, with exit code 1 and no traceback:

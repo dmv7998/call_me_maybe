@@ -2,9 +2,7 @@
 
 import json
 from pathlib import Path
-
 import pytest
-
 from src.loader import InputError
 from src.vocab import byte_to_char_table, load_vocabulary, token_to_bytes
 

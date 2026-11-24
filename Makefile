@@ -1,3 +1,9 @@
+ifneq ($(wildcard /goinfre),)
+export UV_CACHE_DIR ?= /goinfre/$(USER)/uv-cache
+export UV_PROJECT_ENVIRONMENT ?= /goinfre/$(USER)/venvs/call_me_maybe
+export HF_HOME ?= /goinfre/$(USER)/huggingface
+endif
+
 install:
 	uv sync
 
